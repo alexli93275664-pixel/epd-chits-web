@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EPD Chit Ticket Record &amp; Checking | EPD 廢料入帳票紀錄及核對系統</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <!-- SheetJS for client-side .xls / .xlsx parsing -->
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js" defer></script>
+  <!-- ExcelJS for styled .xlsx export matching standard Waste Flow Table template -->
+  <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js" defer></script>
+  <!-- Google Identity Services (OAuth 2.0) -->
+  <script src="https://accounts.google.com/gsi/client" async defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <div class="brand-icon" aria-hidden="true">EPD</div>
+        <div>
+          <h1 data-i18n="appTitle">EPD 廢料入帳票紀錄及核對系統</h1>
+          <p class="subtitle" data-i18n="appSubtitle">EPD Chit Ticket Record &amp; Checking · GitHub Pages + Google Drive</p>
+        </div>
+      </div>
+
+      <div class="topbar-controls">
+        <div class="account-switcher-group">
+          <select id="globalAccountSelect" class="select-control" aria-label="Account Filter"></select>
+          <button id="btnManageAccountsShortcut" class="btn btn-outline btn-sm" title="新增或刪除帳戶 / Add or Delete Accounts" data-i18n="btnManageAccounts">⚙ 管理帳戶</button>
+        </div>
+
+        <div id="driveStatusBadge" class="status-pill status-local">
+          <span class="status-dot"></span>
+          <span id="driveStatusText" data-i18n="driveDisconnected">未連接 Google Drive（本地暫存）</span>
+        </div>
+
+        <button id="btnHeaderSignIn" class="btn btn-primary btn-sm" data-i18n="btnSignIn">登入 Google Drive</button>
+        <button id="btnHeaderSync" class="btn btn-secondary btn-sm hidden" data-i18n="btnSyncNow">立即同步</button>
+        <button id="btnHeaderSignOut" class="btn btn-ghost btn-sm hidden" data-i18n="btnSignOut">登出</button>
+
+        <button id="btnLangToggle" class="btn btn-outline btn-sm" title="Switch Language">EN / 繁中</button>
+      </div>
+    </header>
+
+    <!-- Navigation Tabs -->
+    <nav class="tabs-bar" role="tablist">
+      <button class="tab-btn active" data-tab="dashboard" role="tab" aria-selected="true" data-i18n="navDashboard">總覽與月報</button>
+      <button class="tab-btn" data-tab="import" role="tab" aria-selected="false" data-i18n="navImport">匯入 EPD 檔案</button>
+      <button class="tab-btn" data-tab="check" role="tab" aria-selected="false" data-i18n="navCheck">票號查詢與核對</button>
+      <button class="tab-btn" data-tab="settings" role="tab" aria-selected="false" data-i18n="navSettings">帳戶與雲端設定</button>
+    </nav>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- TAB 1: DASHBOARD -->
+      <section id="tab-dashboard" class="tab-panel active">
+        <div class="kpi-grid">
+          <div class="kpi-card kpi-landfill">
+            <div class="kpi-header">
+              <span class="kpi-label" data-i18n="kpiLandfill">堆填區 Landfill</span>
+              <span class="badge badge-amber" id="kpiLandfillNewBadge">+0 / 0.00t</span>
+            </div>
+            <div class="kpi-value" id="kpiLandfillTonne">0.00 <span class="unit" data-i18n="tonnes">公噸</span></div>
+            <div class="kpi-sub">
+              <span id="kpiLandfillTrucks">0</span> <span data-i18n="trucks">車次</span>
+              · SENT / NENT / WENT / OITF
+            </div>
+          </div>
+
+          <div class="kpi-card kpi-publicfill">
+            <div class="kpi-header">
+              <span class="kpi-label" data-i18n="kpiPublicFill">公眾填料 Public Fill</span>
+              <span class="badge badge-blue" id="kpiPublicFillNewBadge">+0 / 0.00t</span>
+            </div>
+            <div class="kpi-value" id="kpiPublicFillTonne">0.00 <span class="unit" data-i18n="tonnes">公噸</span></div>
+            <div class="kpi-sub">
+              <span id="kpiPublicFillTrucks">0</span> <span data-i18n="trucks">車次</span>
+              · <span id="kpiPublicFillBreakdown">FB: 0t | SF: 0t</span>
+            </div>
+          </div>
+
+          <div class="kpi-card kpi-total">
+            <div class="kpi-header">
+              <span class="kpi-label" data-i18n="kpiTotalChits">總紀錄票數 Total Chits</span>
+              <span class="badge badge-slate" id="kpiAccountsCount">0 sites</span>
+            </div>
+            <div class="kpi-value" id="kpiTotalChits">0</div>
+            <div class="kpi-sub" id="kpiLastUpdated">—</div>
+          </div>
+
+          <div class="kpi-card kpi-cost">
+            <div class="kpi-header">
+              <span class="kpi-label" data-i18n="kpiEstCost">估算處置費 Est. Disposal Cost</span>
+              <span class="badge badge-green">HK$71 / 175 / 200</span>
+            </div>
+            <div class="kpi-value" id="kpiEstCost">HK$ 0</div>
+            <div class="kpi-sub" id="kpiCostBreakdown">FB $0 · SF $0 · LF $0</div>
+          </div>
+        </div>
+
+        <div class="action-bar">
+          <div class="action-bar-left">
+            <span class="helper-text" id="dashboardScopeHint"></span>
+            <span class="badge badge-blue hidden" id="epdIndexMetaBadge"></span>
+          </div>
+          <div class="action-bar-right">
+            <button id="btnAutoSyncEpd" class="btn btn-primary" title="從自動收集的全港 EPD 資料庫一鍵同步已登記帳戶">⚡ 一鍵同步 EPD 最新紀錄</button>
+            <button id="btnExportExcel" class="btn btn-primary" data-i18n="btnExportExcel">匯出 Waste Flow Table (.xlsx)</button>
+            <button id="btnBackupExcelDrive" class="btn btn-primary" data-i18n="btnBackupExcelDrive">備份 .xlsx 至 Google Drive</button>
+          </div>
+        </div>
+
+        <!-- Exact Excel Summary Format Card -->
+        <div class="card">
+          <div class="card-header">
+            <h2 id="summarySheetCardTitle">Summary 累計摘要表（與地盤 Excel「Summary」格式一致）</h2>
+            <div class="header-actions">
+              <button id="btnCopySummaryTable" class="btn btn-outline btn-sm">📋 複製 Summary 表格</button>
+            </div>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="exactSummaryTable">
+              <thead>
+                <tr>
+                  <th>Filling area</th>
+                  <th class="num">No. of Dumptruck</th>
+                  <th class="num">Total weight in the period (tonne)</th>
+                  <th class="num">Accumulate no. of trucks</th>
+                  <th class="num">Accumulated weight (tonne)</th>
+                </tr>
+              </thead>
+              <tbody id="exactSummaryTableBody"></tbody>
+            </table>
+          </div>
+          <div id="allAccountsSummaryWrap" class="hidden" style="margin-top:14px;">
+            <div style="font-size:13px;font-weight:700;margin-bottom:8px;color:#334155;">各已登記帳戶累計總覽 / Registered Accounts Breakdown</div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>帳戶編號 Account No.</th>
+                    <th>地盤名稱 Site Name</th>
+                    <th class="num">Landfill 本期 (車/噸)</th>
+                    <th class="num">Landfill 累計 (車/噸)</th>
+                    <th class="num">Public fill 本期 (車/噸)</th>
+                    <th class="num">Public fill 累計 (車/噸)</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody id="allAccountsSummaryBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Monthly Trend Chart -->
+        <div class="card">
+          <div class="card-header">
+            <h2 data-i18n="chartTitle">每月廢料重量趨勢 (公噸)</h2>
+            <div class="chart-legend">
+              <span class="legend-item"><i class="legend-swatch swatch-pf"></i> Public Fill</span>
+              <span class="legend-item"><i class="legend-swatch swatch-lf"></i> Landfill</span>
+            </div>
+          </div>
+          <div id="monthlyChartContainer" class="chart-container"></div>
+        </div>
+
+        <!-- Monthly Waste Flow Table -->
+        <div class="card">
+          <div class="card-header">
+            <h2 data-i18n="monthlyTitle">每月廢料流量表 Monthly Waste Flow Table (Sum)</h2>
+          </div>
+          <div class="table-wrap">
+            <table class="data-table" id="monthlyTable">
+              <thead>
+                <tr>
+                  <th data-i18n="colMonth">月份</th>
+                  <th class="num" data-i18n="colFbTrucks">填料庫車次</th>
+                  <th class="num" data-i18n="colSfTrucks">分類設施車次</th>
+                  <th class="num" data-i18n="colPfTotalTrucks">公眾填料總車次</th>
+                  <th class="num" data-i18n="colLfTrucks">堆填區車次</th>
+                  <th class="num" data-i18n="colFbTonne">填料庫 (噸)</th>
+                  <th class="num" data-i18n="colSfTonne">分類設施 (噸)</th>
+                  <th class="num" data-i18n="colPfTonne">公眾填料 (噸)</th>
+                  <th class="num" data-i18n="colPfAccTonne">公眾填料累計 (噸)</th>
+                  <th class="num" data-i18n="colLfTonne">堆填區 (噸)</th>
+                  <th class="num" data-i18n="colLfAccTonne">堆填區累計 (噸)</th>
+                  <th class="num" data-i18n="colEstFee">估算費用 (HK$)</th>
+                </tr>
+              </thead>
+              <tbody id="monthlyTableBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- TAB 2: IMPORT EPD FILES -->
+      <section id="tab-import" class="tab-panel">
+        <div class="two-col-grid">
+          <div class="card">
+            <div class="card-header">
+              <h2 data-i18n="uploadEpdTitle">1. 上載 EPD 原始紀錄檔案 (.xls / .xlsx)</h2>
+              <a
+                href="https://www.epd.gov.hk/epd/misc/cdm/scheme.htm"
+                target="_blank"
+                rel="noopener noreferrer"
+                class="btn btn-outline btn-sm"
+                data-i18n="btnOpenEpdSite"
+              >開啟 EPD 官方下載網頁 ↗</a>
+            </div>
+            <p class="card-desc" data-i18n="uploadEpdDesc">
+              從 EPD 網站下載「Construction waste transaction records for Form 1, 2 and 3 accounts」Excel 檔後，拖放至此處自動篩選並合併。
+            </p>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkFilterConfiguredAccounts" checked />
+              <span>只篩選已設定的地盤帳戶 / Only import configured site accounts</span>
+            </label>
+            <div id="epdDropzone" class="dropzone" tabindex="0">
+              <div class="dropzone-icon">📂</div>
+              <div class="dropzone-text" data-i18n="dropzoneEpd">拖放 EPD .xls / .xlsx 檔案到此處，或點擊選擇檔案（可多選）</div>
+              <input type="file" id="epdFileInput" accept=".xls,.xlsx" multiple hidden />
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-header">
+              <h2 data-i18n="importSiteTitle">2. 匯入現有地盤 Waste Flow Table (.xlsx)</h2>
+            </div>
+            <p class="card-desc" data-i18n="importSiteDesc">
+              如已有舊版地盤 Excel（例如 VTC Water Sport Center - Waste Flow Table 7052472.xlsx），可一鍵匯入所有歷史入帳票與累計數據。
+            </p>
+            <div class="inline-field">
+              <label for="importSiteAccountSelect" data-i18n="importAccountLabel">匯入至帳戶編號：</label>
+              <select id="importSiteAccountSelect" class="select-control"></select>
+            </div>
+            <label class="checkbox-row">
+              <input type="checkbox" id="chkApplySummaryBaseline" checked />
+              <span>若 Excel Summary 累計高於明細總數，自動記錄差額為期初基數 / Preserve Summary baseline offset if higher than sheet rows</span>
+            </label>
+            <div id="siteDropzone" class="dropzone dropzone-alt" tabindex="0">
+              <div class="dropzone-icon">📊</div>
+              <div class="dropzone-text" data-i18n="dropzoneSite">點擊選擇現有地盤 Waste Flow Table (.xlsx)</div>
+              <input type="file" id="siteFileInput" accept=".xlsx,.xls" hidden />
+            </div>
+          </div>
+        </div>
+
+        <!-- Activity Log -->
+        <div class="card">
+          <div class="card-header">
+            <h2 data-i18n="logTitle">執行紀錄 Activity Log</h2>
+            <button id="btnClearLog" class="btn btn-ghost btn-sm" data-i18n="btnClearLog">清除紀錄</button>
+          </div>
+          <pre id="activityLog" class="log-box"></pre>
+        </div>
+      </section>
+
+      <!-- TAB 3: CHIT SEARCH & BATCH CHECK -->
+      <section id="tab-check" class="tab-panel">
+        <!-- Batch Chit Checker -->
+        <div class="card">
+          <div class="card-header">
+            <h2 data-i18n="batchTitle">批次入帳票核對 Batch Chit Checker</h2>
+          </div>
+          <p class="card-desc" data-i18n="batchDesc">
+            貼上地盤紙本票號（每行一個，或以逗號／空格分隔），即時核對哪些票號已出現在 EPD 官方紀錄中、哪些尚未找到。
+          </p>
+          <div class="batch-grid">
+            <div class="batch-input-col">
+              <textarea
+                id="batchChitInput"
+                class="textarea-control"
+                rows="5"
+                data-i18n-placeholder="batchPlaceholder"
+                placeholder="例如：&#10;31336624&#10;31336625&#10;32913395"
+              ></textarea>
+              <div class="batch-actions">
+                <button id="btnRunBatch" class="btn btn-primary" data-i18n="btnRunBatch">開始核對票號</button>
+                <button id="btnClearBatch" class="btn btn-ghost" data-i18n="btnClearBatch">清除</button>
+              </div>
+            </div>
+            <div class="batch-result-col" id="batchResultBox">
+              <div class="empty-hint">輸入票號後點擊「開始核對票號」 / Paste chit numbers and click Check Chits.</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Individual Records Search & Filter -->
+        <div class="card">
+          <div class="card-header">
+            <h2 data-i18n="searchTitle">單筆紀錄查詢與篩選</h2>
+            <div class="header-actions">
+              <span id="recordsCountLabel" class="badge badge-slate">0 records</span>
+              <button id="btnExportCsv" class="btn btn-secondary btn-sm" data-i18n="btnExportCsv">匯出 CSV</button>
+            </div>
+          </div>
+
+          <div id="tempEpdBanner" class="temp-epd-banner hidden">
+            <span id="tempEpdBannerText"></span>
+            <button id="btnClearTempEpd" class="btn btn-ghost btn-sm">✕ 退出臨時查詢模式</button>
+          </div>
+
+          <div class="filter-bar">
+            <input
+              type="text"
+              id="filterAccountInput"
+              list="accountDatalist"
+              class="input-control input-account"
+              data-i18n-placeholder="filterAccountPlaceholder"
+              placeholder="輸入任何帳戶編號 Account No."
+            />
+            <button type="button" id="btnLookupEpdAccount" class="btn btn-primary btn-sm" title="直接從全港 EPD 資料庫即時查詢此帳戶（毋須預先登記）">⚡ 查 EPD 官網紀錄</button>
+            <datalist id="accountDatalist"></datalist>
+            <input
+              type="search"
+              id="searchChitInput"
+              class="input-control"
+              data-i18n-placeholder="searchPlaceholder"
+              placeholder="搜尋票號 Chit No. / 車牌 Vehicle No. ..."
+            />
+            <select id="filterCategory" class="select-control">
+              <option value="all" data-i18n="filterAllCategories">全部類別</option>
+              <option value="landfill" data-i18n="filterCatLandfill">堆填區 Landfill</option>
+              <option value="fill_bank" data-i18n="filterCatFillBank">填料庫 Fill Bank</option>
+              <option value="sorting_facility" data-i18n="filterCatSorting">分類設施 Sorting Facility</option>
+            </select>
+            <select id="filterFacility" class="select-control">
+              <option value="all" data-i18n="filterAllFacilities">全部設施</option>
+              <option value="SENT">SENT</option>
+              <option value="NENT">NENT</option>
+              <option value="WENT">WENT</option>
+              <option value="OITF">OITF</option>
+              <option value="TKO137FB">TKO137FB</option>
+              <option value="TM38FB">TM38FB</option>
+              <option value="TKO137SF">TKO137SF</option>
+              <option value="TM38SF">TM38SF</option>
+            </select>
+            <input type="date" id="filterDateFrom" class="input-control input-date" title="開始日期 Date From" />
+            <span class="date-sep">~</span>
+            <input type="date" id="filterDateTo" class="input-control input-date" title="結束日期 Date To" />
+            <button type="button" id="btnDateSameDay" class="btn btn-ghost btn-sm" title="只查開始日期當天">單日</button>
+            <button type="button" id="btnClearFilters" class="btn btn-ghost btn-sm" data-i18n="btnClearFilters">重設篩選</button>
+            <label class="checkbox-inline">
+              <input type="checkbox" id="filterOnlyNew" />
+              <span data-i18n="filterOnlyNew">只顯示本期新增</span>
+            </label>
+          </div>
+
+          <div id="filteredSummaryStrip" class="filtered-summary-strip hidden"></div>
+
+          <div class="table-wrap">
+            <table class="data-table" id="recordsTable">
+              <thead>
+                <tr>
+                  <th data-i18n="colDate">交易日期</th>
+                  <th data-i18n="colFacility">設施</th>
+                  <th data-i18n="colAccount">帳戶編號</th>
+                  <th data-i18n="colChit">入帳票編號</th>
+                  <th data-i18n="colVehicle">車牌號碼</th>
+                  <th data-i18n="colTimeIn">進入時間</th>
+                  <th data-i18n="colTimeOut">離開時間</th>
+                  <th class="num" data-i18n="colDepth">深度(m)</th>
+                  <th class="num" data-i18n="colWeightIn">入閘(t)</th>
+                  <th class="num" data-i18n="colWeightOut">出閘(t)</th>
+                  <th class="num" data-i18n="colNetWeight">淨重(t)</th>
+                  <th data-i18n="colStatus">狀態</th>
+                </tr>
+              </thead>
+              <tbody id="recordsTableBody"></tbody>
+            </table>
+          </div>
+          <div class="pagination-bar" id="recordsPagination"></div>
+        </div>
+      </section>
+
+      <!-- TAB 4: ACCOUNTS & GOOGLE DRIVE SETTINGS -->
+      <section id="tab-settings" class="tab-panel">
+        <!-- Accounts Mapping Card -->
+        <div class="card">
+          <div class="card-header">
+            <h2 data-i18n="accountsTitle">帳戶編號與地盤對應設定</h2>
+            <div class="header-actions">
+              <button id="btnAddAccount" class="btn btn-secondary btn-sm" data-i18n="btnAddAccount">+ 新增帳戶</button>
+              <button id="btnSaveAccounts" class="btn btn-primary btn-sm" data-i18n="btnSaveAccounts">儲存設定</button>
+            </div>
+          </div>
+          <p class="card-desc">
+            設定 EPD 帳戶編號與地盤名稱。如地盤有歷史累計數據（未包含在明細表中），可填入「期初基數」以確保 Summary 總數一致。
+          </p>
+          <div id="accountsEditorList" class="accounts-list"></div>
+        </div>
+
+        <!-- Google Drive OAuth Settings -->
+        <div class="card">
+          <div class="card-header">
+            <h2 data-i18n="driveConfigTitle">Google Drive API (OAuth 2.0) 設定</h2>
+            <button id="btnOpenSetupGuide" class="btn btn-outline btn-sm" data-i18n="btnSetupGuide">查看設定教學 (Google Cloud &amp; GitHub Pages)</button>
+          </div>
+          <p class="card-desc" data-i18n="driveConfigDesc">
+            輸入您的 Google Cloud OAuth 2.0 Client ID，即可在 GitHub Pages 直接登入並將所有紀錄儲存於您 Google Drive 的 EPD_Chits_Records 資料夾。
+          </p>
+          <div class="inline-form">
+            <input
+              type="text"
+              id="googleClientIdInput"
+              class="input-control flex-1"
+              placeholder="xxxxxxxxxxxx-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.apps.googleusercontent.com"
+            />
+            <button id="btnSaveClientId" class="btn btn-primary" data-i18n="btnSaveClientId">儲存 Client ID</button>
+            <a id="linkOpenDriveFolder" href="https://drive.google.com/drive/my-drive" target="_blank" rel="noopener noreferrer" class="btn btn-secondary">
+              開啟 Google Drive ↗
+            </a>
+          </div>
+        </div>
+
+        <!-- Local JSON Backup & Maintenance -->
+        <div class="card">
+          <div class="card-header">
+            <h2 data-i18n="backupSectionTitle">本地 JSON 備份與還原</h2>
+          </div>
+          <div class="maintenance-actions">
+            <button id="btnDownloadJson" class="btn btn-secondary" data-i18n="btnDownloadJson">下載 JSON 備份</button>
+            <button id="btnUploadJson" class="btn btn-secondary" data-i18n="btnUploadJson">還原 JSON 備份</button>
+            <input type="file" id="jsonFileInput" accept=".json" hidden />
+            <button id="btnResetPeriod" class="btn btn-outline" data-i18n="btnResetPeriod">重設「本期新增」標記</button>
+            <button id="btnClearAllData" class="btn btn-danger">清除所有紀錄 / Clear All Records</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Setup Guide Modal -->
+  <div id="setupGuideModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-backdrop" id="modalBackdrop"></div>
+    <div class="modal-dialog">
+      <div class="modal-header">
+        <h3 id="modalTitle">Google Cloud OAuth &amp; GitHub Pages 設定指南</h3>
+        <button id="btnCloseModal" class="btn btn-ghost btn-sm">✕</button>
+      </div>
+      <div class="modal-body">
+        <h4>Step 1 — 建立免費 Google Cloud OAuth 2.0 Client ID</h4>
+        <ol>
+          <li>前往 <a href="https://console.cloud.google.com/" target="_blank" rel="noopener noreferrer">Google Cloud Console</a>，建立新專案（例如 <code>EPD-Chits-Web</code>）。</li>
+          <li>在左側選單選擇 <strong>APIs &amp; Services → Library</strong>，搜尋並啟用 <strong>Google Drive API</strong>。</li>
+          <li>前往 <strong>APIs &amp; Services → OAuth consent screen</strong>（或 Google Auth Platform → Audience），選擇 <strong>External</strong>，填寫 App 名稱，並在 <strong>Test users</strong> 加入您自己的 Gmail 地址。</li>
+          <li>前往 <strong>Credentials → + CREATE CREDENTIALS → OAuth client ID</strong>：
+            <ul>
+              <li>Application type: <strong>Web application</strong></li>
+              <li>Authorized JavaScript origins: 加入您的 GitHub Pages 網址，例如 <code>https://&lt;your-username&gt;.github.io</code>（本地測試可另加 <code>http://localhost:8080</code>）</li>
+            </ul>
+          </li>
+          <li>複製產生的 <strong>Client ID</strong>（結尾為 <code>.apps.googleusercontent.com</code>），貼入本頁的「Google Drive API 設定」並儲存。</li>
+        </ol>
+
+        <h4>Step 2 — 部署前端至 GitHub Pages</h4>
+        <ol>
+          <li>在 GitHub 建立新的 Repository（例如 <code>epd-chits-web</code>），將本資料夾所有檔案上傳至 <code>main</code> 分支。</li>
+          <li>開啟 Repository 的 <strong>Settings → Pages</strong>，Source 選 <strong>Deploy from a branch</strong>，Branch 選 <code>main</code> / <code>(root)</code>，按 Save。</li>
+          <li>約 1 分鐘後即可透過 <code>https://&lt;your-username&gt;.github.io/epd-chits-web/</code> 存取網站，所有資料安全存在您的 Google Drive <code>EPD_Chits_Records</code> 資料夾，不會上傳至 GitHub！</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
