@@ -851,26 +851,45 @@ class EPDChitsApp {
         this.toast("找不到 EPD 全港資料庫索引（data/epd/meta.json）", "error");
         return;
       }
-      const records = await this.epdIndex.lookupAccount(acc);
+      let records = await this.epdIndex.lookupAccount(acc);
+      let matchedAsChit = false;
+
+      // Smart fallback: if 0 records as Account No., check if the user entered a Chit No.!
+      if (records.length === 0) {
+        const chitMap = await this.epdIndex.lookupChitsAcrossAll([acc]);
+        if (chitMap.has(acc)) {
+          records = [chitMap.get(acc)];
+          matchedAsChit = true;
+        }
+      }
+
       this.tempLookup = {
-        filename: `EPD 全港資料庫（帳戶 ${acc}）`,
+        filename: matchedAsChit
+          ? `EPD 全港資料庫（票號 ${acc}）`
+          : `EPD 全港資料庫（帳戶 ${acc}）`,
         records,
         isPublicIndex: true,
-        accountId: acc,
+        accountId: matchedAsChit ? records[0].account_id : acc,
+        matchedAsChit,
       };
 
-      const isRegistered = this.db.accounts.some((a) => normalizeId(a.account_id) === acc);
+      const targetAcc = matchedAsChit ? records[0].account_id : acc;
+      const isRegistered = this.db.accounts.some((a) => normalizeId(a.account_id) === targetAcc);
       const banner = document.getElementById("tempEpdBanner");
       const bannerText = document.getElementById("tempEpdBannerText");
-      bannerText.innerHTML = `⚡ EPD 全港即時查詢：帳戶 <code class="mono">${this.escapeHtml(
-        acc
-      )}</code> 共找到 <strong>${records.length}</strong> 筆傾倒紀錄（資料範圍：${this.escapeHtml(
-        this.epdIndex.meta.date_min || ""
-      )} ~ ${this.escapeHtml(this.epdIndex.meta.date_max || "")}）${
-        !isRegistered
-          ? ` <button type="button" id="btnQuickRegisterAcc" class="btn btn-primary btn-sm" style="margin-left:8px;">+ 加入為已登記帳戶</button>`
-          : ""
-      }`;
+      bannerText.innerHTML = matchedAsChit
+        ? `⚡ 已自動辨識為入帳票編號 <code class="mono">${this.escapeHtml(
+            acc
+          )}</code>（所屬帳戶：<code class="mono">${this.escapeHtml(targetAcc)}</code>）`
+        : `⚡ EPD 全港即時查詢：帳戶 <code class="mono">${this.escapeHtml(
+            acc
+          )}</code> 共找到 <strong>${records.length}</strong> 筆傾倒紀錄（資料範圍：${this.escapeHtml(
+            this.epdIndex.meta.date_min || ""
+          )} ~ ${this.escapeHtml(this.epdIndex.meta.date_max || "")}）${
+            !isRegistered
+              ? ` <button type="button" id="btnQuickRegisterAcc" class="btn btn-primary btn-sm" style="margin-left:8px;">+ 加入為已登記帳戶</button>`
+              : ""
+          }`;
       banner.classList.remove("hidden");
 
       document.getElementById("btnQuickRegisterAcc")?.addEventListener("click", async () => {
@@ -977,22 +996,27 @@ class EPDChitsApp {
                 <th>${dict.colDate}</th>
                 <th>${dict.colFacility}</th>
                 <th>${dict.colVehicle}</th>
+                <th class="num">${dict.colWeightIn}</th>
+                <th class="num">許可總重 / 超重</th>
                 <th class="num">${dict.colNetWeight}</th>
               </tr>
             </thead>
             <tbody>
               ${found
-                .map(
-                  (r) => `
+                .map((r) => {
+                  const ow = this.epdIndex.checkOverweight(r.vehicle_no, r.weight_in);
+                  return `
                 <tr>
                   <td class="mono"><strong>${this.escapeHtml(r.chit_no)}</strong></td>
                   <td class="mono">${this.escapeHtml(r.account_id)}</td>
                   <td>${this.escapeHtml(r.date)}</td>
                   <td><span class="badge ${this.facilityBadgeClass(r.facility)}">${this.escapeHtml(r.facility)}</span></td>
                   <td class="mono">${this.escapeHtml(r.vehicle_no)}</td>
+                  <td class="num">${toFloat(r.weight_in).toFixed(2)}</td>
+                  <td class="num">${this.formatPgvwBadge(ow)}</td>
                   <td class="num">${toFloat(r.net_weight).toFixed(2)}</td>
-                </tr>`
-                )
+                </tr>`;
+                })
                 .join("")}
             </tbody>
           </table>
@@ -1295,7 +1319,9 @@ class EPDChitsApp {
 
     return baseRecords
       .filter((r) => {
-        if (accQuery && !normalizeId(r.account_id).includes(accQuery)) return false;
+        if (accQuery && !this.tempLookup?.matchedAsChit && !normalizeId(r.account_id).includes(accQuery)) {
+          return false;
+        }
         if (q) {
           const hay = `${r.chit_no} ${r.vehicle_no} ${r.account_id} ${r.facility}`.toLowerCase();
           if (!hay.includes(q)) return false;
