@@ -386,6 +386,10 @@
               <input type="checkbox" id="filterOnlyNew" />
               <span data-i18n="filterOnlyNew">只顯示本期新增</span>
             </label>
+            <label class="checkbox-inline" style="color:#991b1b;font-weight:600;">
+              <input type="checkbox" id="filterOnlyOverweight" />
+              <span>⚠️ 只顯示超重 / Overweight Only</span>
+            </label>
           </div>
 
           <div id="filteredSummaryStrip" class="filtered-summary-strip hidden"></div>
@@ -403,6 +407,7 @@
                   <th data-i18n="colTimeOut">離開時間</th>
                   <th class="num" data-i18n="colDepth">深度(m)</th>
                   <th class="num" data-i18n="colWeightIn">入閘(t)</th>
+                  <th class="num">許可總重 / 超重</th>
                   <th class="num" data-i18n="colWeightOut">出閘(t)</th>
                   <th class="num" data-i18n="colNetWeight">淨重(t)</th>
                   <th data-i18n="colStatus">狀態</th>
