@@ -88,16 +88,28 @@ class EPDChitsApp {
   }
 
   async initEpdIndexMeta() {
-    const meta = await this.epdIndex.loadMeta();
+    const [meta, pgvwMeta] = await Promise.all([
+      this.epdIndex.loadMeta(),
+      this.epdIndex.loadPgvw(),
+    ]);
     const badge = document.getElementById("epdIndexMetaBadge");
     if (meta && badge) {
       badge.classList.remove("hidden");
+      const pgvwText = pgvwMeta
+        ? ` · 許可總重 ${Number(pgvwMeta.total_vehicles || 0).toLocaleString()} 車`
+        : "";
       badge.textContent = `EPD 全港資料庫：${meta.date_min || ""} ~ ${meta.date_max || ""}（${Number(
         meta.total_accounts || 0
-      ).toLocaleString()} 個帳戶 / ${Number(meta.total_records || 0).toLocaleString()} 筆）`;
+      ).toLocaleString()} 個帳戶 / ${Number(meta.total_records || 0).toLocaleString()} 筆${pgvwText}）`;
       this.log(
         `🌐 已載入 EPD 全港資料庫索引（${meta.date_min} ~ ${meta.date_max}，共 ${meta.total_accounts.toLocaleString()} 個帳戶）。`
       );
+    }
+    if (pgvwMeta) {
+      this.log(
+        `🚚 已載入運輸署許可車輛總重表（${pgvwMeta.source_file || "pgvw.json"}，共 ${pgvwMeta.total_vehicles.toLocaleString()} 部車輛），已啟用自動超重核對。`
+      );
+      this.renderRecordsTable();
     }
   }
 
@@ -353,6 +365,7 @@ class EPDChitsApp {
       "filterDateFrom",
       "filterDateTo",
       "filterOnlyNew",
+      "filterOnlyOverweight",
     ].forEach((id) => {
       document.getElementById(id).addEventListener("input", () => {
         this.currentPage = 1;
@@ -377,6 +390,7 @@ class EPDChitsApp {
       document.getElementById("filterDateFrom").value = "";
       document.getElementById("filterDateTo").value = "";
       document.getElementById("filterOnlyNew").checked = false;
+      document.getElementById("filterOnlyOverweight").checked = false;
       this.currentPage = 1;
       this.renderRecordsTable();
     });
@@ -726,7 +740,9 @@ class EPDChitsApp {
     const filename = `${safeSite} - Waste Flow Table ${accInfo.account_id}_${ts}.xlsx`;
 
     try {
-      const arrayBuffer = await buildWasteFlowWorkbook(records, summaryStats);
+      const arrayBuffer = await buildWasteFlowWorkbook(records, summaryStats, (veh, wIn) =>
+        this.epdIndex.checkOverweight(veh, wIn)
+      );
       if (uploadToDrive) {
         if (!this.drive.isSignedIn()) {
           this.toast("請先登入 Google Drive 才能備份 .xlsx 至雲端", "error");
@@ -1266,6 +1282,7 @@ class EPDChitsApp {
     const dateFrom = document.getElementById("filterDateFrom").value;
     const dateTo = document.getElementById("filterDateTo").value;
     const onlyNew = document.getElementById("filterOnlyNew").checked;
+    const onlyOverweight = document.getElementById("filterOnlyOverweight")?.checked;
     const periodSet = new Set(this.db.period_new_keys || []);
 
     // If temporary EPD lookup file is loaded, search across ALL records in that file (including unregistered accounts)
@@ -1288,6 +1305,10 @@ class EPDChitsApp {
         if (dateFrom && r.date < dateFrom) return false;
         if (dateTo && r.date > dateTo) return false;
         if (onlyNew && !periodSet.has(this.recordKey(r.account_id, r.chit_no))) return false;
+        if (onlyOverweight) {
+          const ow = this.epdIndex.checkOverweight(r.vehicle_no, r.weight_in);
+          if (ow.status !== "overweight" && ow.status !== "possible") return false;
+        }
         return true;
       })
       .sort((a, b) => (b.date || "").localeCompare(a.date || "") || b.chit_no.localeCompare(a.chit_no));
@@ -1305,7 +1326,8 @@ class EPDChitsApp {
       lfWgt = 0,
       pfCnt = 0,
       pfWgt = 0,
-      estFee = 0;
+      estFee = 0,
+      owCnt = 0;
     for (const r of filtered) {
       const cat = getFacilityCategory(r.facility);
       const w = toFloat(r.net_weight);
@@ -1322,6 +1344,8 @@ class EPDChitsApp {
         pfWgt += w;
         estFee += w * APP_CONFIG.CHARGES_HKD_PER_TONNE.sorting_facility;
       }
+      const ow = this.epdIndex.checkOverweight(r.vehicle_no, r.weight_in);
+      if (ow.status === "overweight") owCnt++;
     }
 
     const totalWgt = round2(lfWgt + pfWgt);
@@ -1332,7 +1356,21 @@ class EPDChitsApp {
       <span class="badge badge-amber">Landfill: ${lfCnt} 車 / ${round2(lfWgt).toFixed(2)} t</span>
       <span class="badge badge-blue">Public Fill: ${pfCnt} 車 / ${round2(pfWgt).toFixed(2)} t</span>
       <span class="badge badge-green">Est. HK$ ${Math.round(estFee).toLocaleString()}</span>
+      ${owCnt > 0 ? `<span class="badge badge-red">⚠️ 超重: ${owCnt} 車</span>` : ""}
     `;
+  }
+
+  formatPgvwBadge(ow) {
+    if (!ow || ow.status === "unknown") {
+      return '<span class="badge badge-slate">—</span>';
+    }
+    if (ow.status === "overweight") {
+      return `<span class="badge badge-red" title="配對車牌: ${this.escapeHtml(ow.plates.join(", "))}">⚠️ 超重 +${ow.excess.toFixed(2)}t (限${ow.pgvwMax}t)</span>`;
+    }
+    if (ow.status === "possible") {
+      return `<span class="badge badge-amber" title="配對車牌: ${this.escapeHtml(ow.plates.join(", "))}">? 限${ow.pgvwMin}–${ow.pgvwMax}t</span>`;
+    }
+    return `<span class="badge badge-green" title="配對車牌: ${this.escapeHtml(ow.plates.join(", "))}">✓ 限${ow.pgvwMax}t</span>`;
   }
 
   renderRecordsTable() {
@@ -1346,7 +1384,7 @@ class EPDChitsApp {
     this.renderFilteredSummaryStrip(filtered);
 
     if (filtered.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="12" class="empty-hint">${dict.noRecords}</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="13" class="empty-hint">${dict.noRecords}</td></tr>`;
       pagEl.innerHTML = "";
       return;
     }
@@ -1360,6 +1398,7 @@ class EPDChitsApp {
     tbody.innerHTML = pageRows
       .map((r) => {
         const isNew = periodSet.has(this.recordKey(r.account_id, r.chit_no));
+        const ow = this.epdIndex.checkOverweight(r.vehicle_no, r.weight_in);
         return `
           <tr>
             <td class="mono">${this.escapeHtml(r.date)}</td>
@@ -1371,6 +1410,7 @@ class EPDChitsApp {
             <td class="mono">${this.escapeHtml(r.time_out)}</td>
             <td class="num">${toFloat(r.waste_depth).toFixed(2)}</td>
             <td class="num">${toFloat(r.weight_in).toFixed(2)}</td>
+            <td class="num">${this.formatPgvwBadge(ow)}</td>
             <td class="num">${toFloat(r.weight_out).toFixed(2)}</td>
             <td class="num"><strong>${toFloat(r.net_weight).toFixed(2)}</strong></td>
             <td>
