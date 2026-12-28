@@ -30,7 +30,32 @@ jobs:
         run: |
           python scripts/fetch_epd.py --out-dir data/epd
 
-      - name: Commit and push updated EPD index
+      - name: Archive raw EPD Excel files to GitHub Release (keeps all old files forever)
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="epd-raw-archive"
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "EPD Raw Excel Archive" --notes "Permanent archive of raw EPD CWDCS Excel files downloaded automatically."
+          fi
+
+          EXISTING=$(gh release view "$TAG" --json assets --jq '.assets[].name' || true)
+          if [ -d ".epd_tmp_downloads" ]; then
+            for f in .epd_tmp_downloads/*.xls .epd_tmp_downloads/*.xlsx; do
+              [ -e "$f" ] || continue
+              BASENAME=$(basename "$f")
+              if echo "$EXISTING" | grep -Fxq "$BASENAME"; then
+                echo "Already archived: $BASENAME"
+              else
+                echo "Archiving raw file: $BASENAME"
+                gh release upload "$TAG" "$f"
+              fi
+            done
+          fi
+
+          gh release view "$TAG" --json assets --jq '{updated_at: (now | todate), files: [.assets | sort_by(.name) | reverse[] | {name: .name, size: .size, updated_at: .updatedAt, url: .url}]}' > data/epd/raw_archive.json
+
+      - name: Commit and push updated EPD index and archive manifest
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
