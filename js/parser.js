@@ -331,14 +331,14 @@ export function computeMonthlySummary(records) {
  * 10 sheets: Summary, SENT, NENT, WENT, OITF, TKO137FB, TKO137SF, TM38FB, TM38SF, 使用說明
  * Returns Promise<ArrayBuffer>
  */
-export async function buildWasteFlowWorkbook(records, summaryStats) {
+export async function buildWasteFlowWorkbook(records, summaryStats, checkOverweightFn = null) {
   if (window.ExcelJS) {
-    return buildStyledWorkbookWithExcelJS(records, summaryStats);
+    return buildStyledWorkbookWithExcelJS(records, summaryStats, checkOverweightFn);
   }
   return buildFallbackWorkbookWithSheetJS(records, summaryStats);
 }
 
-async function buildStyledWorkbookWithExcelJS(records, summaryStats) {
+async function buildStyledWorkbookWithExcelJS(records, summaryStats, checkOverweightFn = null) {
   const wb = new window.ExcelJS.Workbook();
   wb.creator = "EPD Chit Ticket Record & Checking Web App";
   wb.created = new Date();
@@ -480,6 +480,12 @@ async function buildStyledWorkbookWithExcelJS(records, summaryStats) {
         fgColor: { argb: isOddRow ? "FFF7F9FC" : "FFFFFFFF" },
       };
 
+      const ow = checkOverweightFn ? checkOverweightFn(r.vehicle_no, r.weight_in) : null;
+      const remarkText =
+        ow && ow.status === "overweight"
+          ? `超重 +${ow.excess.toFixed(2)}t (許可總重 ${ow.pgvwMax}t)`
+          : "";
+
       const dataRow = ws.addRow([
         r.raw_facility || fac,
         r.date,
@@ -492,12 +498,15 @@ async function buildStyledWorkbookWithExcelJS(records, summaryStats) {
         toFloat(r.weight_in),
         toFloat(r.weight_out),
         toFloat(r.net_weight),
-        "",
+        remarkText,
       ]);
       dataRow.height = 20;
       dataRow.eachCell((cell, colNumber) => {
         cell.fill = rowFill;
-        cell.font = bodyFont;
+        cell.font =
+          colNumber === 12 && remarkText
+            ? { name: fontName, size: 10, bold: true, color: { argb: "FFDC2626" } }
+            : bodyFont;
         cell.border = thinBorder;
         if (colNumber >= 8 && colNumber <= 11) {
           cell.numFmt = "#,##0.00";
