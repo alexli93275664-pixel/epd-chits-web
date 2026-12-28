@@ -20,6 +20,7 @@ from bs4 import BeautifulSoup
 
 EPD_PAGE_URL = "https://www.epd.gov.hk/epd/misc/cdm/scheme.htm"
 EPD_KEYWORD = "Construction waste transaction records for Form 1, 2 and 3 accounts"
+PGVW_KEYWORD = "Permitted gross vehicle weight"
 
 RELEVANT_SHEETS = [
     "CW--PFBP", "MW--PFRF", "TKO137FB", "TM38--FB",
@@ -89,7 +90,7 @@ def fmt_time(val) -> str:
     return m.group(1) if m else s
 
 
-def download_latest_epd_files(download_dir: Path) -> list[Path]:
+def download_latest_epd_files(download_dir: Path) -> tuple[list[Path], Path | None]:
     download_dir.mkdir(parents=True, exist_ok=True)
     headers = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
     print(f"Fetching EPD page: {EPD_PAGE_URL}")
@@ -103,14 +104,30 @@ def download_latest_epd_files(download_dir: Path) -> list[Path]:
     anchors = (search_scope or soup).find_all("a", href=True)
 
     excel_links = []
+    pgvw_link = None
     for a in anchors:
         href = a["href"].strip()
-        if href.lower().endswith((".xls", ".xlsx")):
-            full_url = urljoin(EPD_PAGE_URL, href)
-            if full_url not in excel_links:
-                excel_links.append(full_url)
+        if not href.lower().endswith((".xls", ".xlsx")):
+            continue
+        full_url = urljoin(EPD_PAGE_URL, href)
+        link_text = a.get_text(" ", strip=True).lower()
+        if "pgvw" in href.lower() or PGVW_KEYWORD.lower() in link_text:
+            pgvw_link = full_url
+        elif full_url not in excel_links:
+            excel_links.append(full_url)
 
-    print(f"Found {len(excel_links)} EPD Excel link(s).")
+    # Always scan full page for PGVW link in case it sits outside the CWDCS parent block
+    if not pgvw_link:
+        for a in soup.find_all("a", href=True):
+            href = a["href"].strip()
+            if not href.lower().endswith((".xls", ".xlsx")):
+                continue
+            link_text = a.get_text(" ", strip=True).lower()
+            if "pgvw" in href.lower() or PGVW_KEYWORD.lower() in link_text:
+                pgvw_link = urljoin(EPD_PAGE_URL, href)
+                break
+
+    print(f"Found {len(excel_links)} EPD transaction Excel link(s), PGVW link: {pgvw_link or 'None'}")
     saved_files = []
     for url in excel_links:
         filename = os.path.basename(url.split("?")[0])
@@ -123,7 +140,50 @@ def download_latest_epd_files(download_dir: Path) -> list[Path]:
         else:
             print(f"Using cached {filename}")
         saved_files.append(dest)
-    return saved_files
+
+    pgvw_file = None
+    if pgvw_link:
+        pgvw_name = os.path.basename(pgvw_link.split("?")[0])
+        pgvw_dest = download_dir / pgvw_name
+        if not pgvw_dest.exists() or pgvw_dest.stat().st_size == 0:
+            print(f"Downloading PGVW file: {pgvw_name}...")
+            r = requests.get(pgvw_link, headers=headers, timeout=60)
+            r.raise_for_status()
+            pgvw_dest.write_bytes(r.content)
+        pgvw_file = pgvw_dest
+
+    return saved_files, pgvw_file
+
+
+def parse_pgvw_to_json(pgvw_file: Path, out_dir: Path):
+    """Parse Transport Department Permitted Gross Vehicle Weight (PGVW) Excel into data/epd/pgvw.json"""
+    print(f"Parsing PGVW file: {pgvw_file.name}...")
+    try:
+        engine = "openpyxl" if pgvw_file.suffix.lower() == ".xlsx" else "xlrd"
+        df = pd.read_excel(pgvw_file, engine=engine)
+    except Exception:
+        df = pd.read_excel(pgvw_file)
+
+    vehicles = {}
+    if df.shape[1] >= 2:
+        for row in df.iloc[:, :2].values.tolist():
+            plate = "" if pd.isna(row[0]) else str(row[0]).strip().upper()
+            wgt = to_float(row[1])
+            if plate and wgt > 0:
+                vehicles[plate] = wgt
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "updated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "source_file": pgvw_file.name,
+        "total_vehicles": len(vehicles),
+        "vehicles": vehicles,
+    }
+    (out_dir / "pgvw.json").write_text(
+        json.dumps(payload, ensure_ascii=False, separators=(",", ":")),
+        encoding="utf-8",
+    )
+    print(f"Saved PGVW index: {len(vehicles):,} vehicles -> {out_dir / 'pgvw.json'}")
 
 
 def parse_epd_files_to_shards(excel_files: list[Path], out_dir: Path, merge_existing: bool = True):
@@ -146,7 +206,7 @@ def parse_epd_files_to_shards(excel_files: list[Path], out_dir: Path, merge_exis
             except Exception:
                 pass
         for shard_file in out_dir.glob("*.json"):
-            if shard_file.name == "meta.json":
+            if shard_file.name in ("meta.json", "pgvw.json", "raw_archive.json"):
                 continue
             try:
                 shard_data = json.loads(shard_file.read_text(encoding="utf-8"))
@@ -228,9 +288,10 @@ def parse_epd_files_to_shards(excel_files: list[Path], out_dir: Path, merge_exis
             chit_shards[c_prefix][chit] = acc
 
     out_dir.mkdir(parents=True, exist_ok=True)
-    # Remove stale shard files
+    # Remove stale account shard files (preserve meta/pgvw/raw_archive)
     for old_f in out_dir.glob("*.json"):
-        old_f.unlink()
+        if old_f.name not in ("meta.json", "pgvw.json", "raw_archive.json"):
+            old_f.unlink()
 
     for prefix, acc_dict in shards.items():
         shard_path = out_dir / f"{prefix}.json"
@@ -294,11 +355,19 @@ def main():
     args = parser.parse_args()
 
     out_dir = Path(args.out_dir)
+    pgvw_file = None
     if args.local_dir:
         local_dir = Path(args.local_dir)
-        files = [f for f in local_dir.iterdir() if f.is_file() and f.suffix.lower() in (".xls", ".xlsx")]
+        all_files = [f for f in local_dir.iterdir() if f.is_file() and f.suffix.lower() in (".xls", ".xlsx")]
+        files = [f for f in all_files if "pgvw" not in f.name.lower()]
+        pgvw_candidates = [f for f in all_files if "pgvw" in f.name.lower()]
+        if pgvw_candidates:
+            pgvw_file = sorted(pgvw_candidates)[-1]
     else:
-        files = download_latest_epd_files(Path(".epd_tmp_downloads"))
+        files, pgvw_file = download_latest_epd_files(Path(".epd_tmp_downloads"))
+
+    if pgvw_file:
+        parse_pgvw_to_json(pgvw_file, out_dir)
 
     if not files:
         print("No EPD Excel files found.")
