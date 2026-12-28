@@ -1,0 +1,26 @@
+{
+  "updated_at": "2026-12-28T02:45:48Z",
+  "source_files": [
+    "CWDCS20261108-20261223.xls"
+  ],
+  "total_records": 175458,
+  "total_accounts": 2668,
+  "shard_prefix_len": 5,
+  "shard_count": 499,
+  "chit_prefix_len": 4,
+  "chit_shard_count": 669,
+  "date_min": "2026-11-08",
+  "date_max": "2026-12-23",
+  "fields": [
+    "facility",
+    "date",
+    "vehicle_no",
+    "chit_no",
+    "time_in",
+    "time_out",
+    "waste_depth",
+    "weight_in",
+    "weight_out",
+    "net_weight"
+  ]
+}
