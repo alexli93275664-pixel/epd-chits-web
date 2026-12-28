@@ -9,6 +9,105 @@ export class EpdPublicIndex {
     this.meta = null;
     this.shardCache = new Map();
     this.chitShardCache = new Map();
+    this.pgvwMeta = null;
+    this.pgvwByPrefix = new Map(); // 2-char prefix -> Array<[plate, weight]>
+    this.pgvwMatchCache = new Map(); // raw vehicle_no -> { min, max, plates }
+  }
+
+  async loadPgvw() {
+    try {
+      const res = await fetch(`${INDEX_BASE}/pgvw.json?t=${Date.now()}`);
+      if (!res.ok) return null;
+      const data = await res.json();
+      const vehicles = data?.vehicles || {};
+      this.pgvwMeta = {
+        updated_at: data.updated_at,
+        source_file: data.source_file,
+        total_vehicles: data.total_vehicles || Object.keys(vehicles).length,
+      };
+      this.pgvwByPrefix.clear();
+      this.pgvwMatchCache.clear();
+      for (const [plate, wgt] of Object.entries(vehicles)) {
+        const key = plate.slice(0, 2);
+        if (!this.pgvwByPrefix.has(key)) this.pgvwByPrefix.set(key, []);
+        this.pgvwByPrefix.get(key).push([plate, Number(wgt)]);
+      }
+      return this.pgvwMeta;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /**
+   * Match a (possibly masked, e.g. SG7*45) vehicle plate against Transport Dept PGVW list
+   */
+  lookupVehiclePgvw(vehicleNo) {
+    if (!this.pgvwMeta) return null;
+    const raw = String(vehicleNo || "").trim().toUpperCase();
+    if (!raw) return null;
+    if (this.pgvwMatchCache.has(raw)) return this.pgvwMatchCache.get(raw);
+
+    const prefix = raw.slice(0, 2);
+    const candidates = this.pgvwByPrefix.get(prefix) || [];
+    let matched = [];
+
+    if (raw.includes("*")) {
+      const escaped = raw.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".");
+      const re = new RegExp(`^${escaped}$`);
+      matched = candidates.filter(([p]) => re.test(p));
+    } else {
+      matched = candidates.filter(([p]) => p === raw);
+    }
+
+    if (!matched.length) {
+      this.pgvwMatchCache.set(raw, null);
+      return null;
+    }
+
+    const weights = matched.map(([, w]) => w);
+    const info = {
+      min: Math.min(...weights),
+      max: Math.max(...weights),
+      plates: matched.map(([p]) => p),
+    };
+    this.pgvwMatchCache.set(raw, info);
+    return info;
+  }
+
+  /**
+   * Counter-check whether Weight-in (t) exceeds the vehicle's Permitted Gross Vehicle Weight (PGVW)
+   */
+  checkOverweight(vehicleNo, weightIn) {
+    const w = toFloat(weightIn);
+    const info = this.lookupVehiclePgvw(vehicleNo);
+    if (!info || w <= 0) {
+      return { status: "unknown", pgvwMin: null, pgvwMax: null, excess: 0, plates: [] };
+    }
+    if (w > info.max + 0.001) {
+      return {
+        status: "overweight",
+        pgvwMin: info.min,
+        pgvwMax: info.max,
+        excess: round2(w - info.max),
+        plates: info.plates,
+      };
+    }
+    if (info.min !== info.max && w > info.min + 0.001) {
+      return {
+        status: "possible",
+        pgvwMin: info.min,
+        pgvwMax: info.max,
+        excess: round2(w - info.min),
+        plates: info.plates,
+      };
+    }
+    return {
+      status: "ok",
+      pgvwMin: info.min,
+      pgvwMax: info.max,
+      excess: 0,
+      plates: info.plates,
+    };
   }
 
   async loadMeta() {
