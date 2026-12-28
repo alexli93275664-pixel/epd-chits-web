@@ -243,11 +243,13 @@ class EPDChitsApp {
       document.getElementById("accountsEditorList")?.scrollIntoView({ behavior: "smooth", block: "center" });
     });
 
-    // Google Drive Header Actions
+    // Google Drive Header & Auth Gate Actions
+    document.getElementById("btnGateSignIn")?.addEventListener("click", () => this.handleSignIn());
     document.getElementById("btnHeaderSignIn").addEventListener("click", () => this.handleSignIn());
     document.getElementById("btnHeaderSignOut").addEventListener("click", () => {
       this.drive.signOut();
-      this.toast("Signed out from Google Drive.");
+      this.lockAppGate();
+      this.toast("已登出 Google Drive。");
     });
     document.getElementById("btnHeaderSync").addEventListener("click", () => this.handleManualSync());
 
@@ -453,14 +455,30 @@ class EPDChitsApp {
     }
   }
 
+  unlockAppGate() {
+    document.getElementById("authGate")?.classList.add("hidden");
+    document.getElementById("appShell")?.classList.remove("hidden");
+    document.getElementById("gateErrorMsg")?.classList.add("hidden");
+  }
+
+  lockAppGate() {
+    document.getElementById("appShell")?.classList.add("hidden");
+    document.getElementById("authGate")?.classList.remove("hidden");
+  }
+
   async handleSignIn() {
+    const gateErr = document.getElementById("gateErrorMsg");
+    if (gateErr) gateErr.classList.add("hidden");
+
     if (!this.drive.getClientId()) {
+      this.unlockAppGate();
       this.toast("請先在「帳戶與雲端設定」輸入 Google OAuth Client ID", "error");
       document.querySelector('.tab-btn[data-tab="settings"]').click();
       return;
     }
     try {
       await this.drive.signIn();
+      this.unlockAppGate();
       this.toast("已登入 Google Drive，正在載入雲端紀錄...", "success");
       const remoteDb = await this.drive.loadDatabase();
       if (remoteDb && typeof remoteDb === "object") {
@@ -490,6 +508,10 @@ class EPDChitsApp {
       document.getElementById("linkOpenDriveFolder").href = this.drive.getFolderUrl();
     } catch (err) {
       this.log(`❌ Google 登入失敗：${err.message}`);
+      if (gateErr && !document.getElementById("authGate")?.classList.contains("hidden")) {
+        gateErr.textContent = `登入失敗：${err.message}`;
+        gateErr.classList.remove("hidden");
+      }
       this.toast(err.message, "error");
     }
   }

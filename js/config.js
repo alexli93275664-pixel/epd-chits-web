@@ -47,23 +47,8 @@ export const APP_CONFIG = {
     sorting_facility: 175,
     landfill: 200,
   },
-  DEFAULT_ACCOUNTS: [
-    {
-      account_id: "7052472",
-      site_name: "VTC Water Sport Center",
-      baseline: { land_trucks: 0, land_tonne: 0, pub_trucks: 0, pub_tonne: 0 },
-    },
-    {
-      account_id: "7053005",
-      site_name: "J711",
-      baseline: { land_trucks: 0, land_tonne: 0, pub_trucks: 0, pub_tonne: 0 },
-    },
-    {
-      account_id: "7051879",
-      site_name: "KT Water Sport Center",
-      baseline: { land_trucks: 0, land_tonne: 0, pub_trucks: 0, pub_tonne: 0 },
-    },
-  ],
+  // Kept empty in public source code; personal site accounts are loaded privately from Google Drive after sign-in
+  DEFAULT_ACCOUNTS: [],
 };
 
 export function normalizeFacility(name) {

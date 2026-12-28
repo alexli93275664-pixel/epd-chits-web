@@ -13,7 +13,22 @@
   <script src="https://accounts.google.com/gsi/client" async defer></script>
 </head>
 <body>
-  <div class="app-shell">
+  <!-- Private Google Sign-In Gate -->
+  <div id="authGate" class="auth-gate">
+    <div class="auth-gate-card">
+      <div class="brand-icon auth-gate-logo" aria-hidden="true">EPD</div>
+      <h1>EPD 廢料入帳票紀錄及核對系統</h1>
+      <p class="auth-gate-sub">EPD Chit Ticket Record &amp; Checking</p>
+      <p class="auth-gate-desc">
+        本系統僅限授權 Google 帳戶登入使用。<br />
+        登入後會自動從您的 Google Drive 載入地盤設定及歷史紀錄。
+      </p>
+      <button id="btnGateSignIn" class="btn btn-primary auth-gate-btn">🔐 登入 Google Drive 進入系統</button>
+      <div id="gateErrorMsg" class="auth-gate-error hidden"></div>
+    </div>
+  </div>
+
+  <div id="appShell" class="app-shell hidden">
     <!-- Top Header -->
     <header class="topbar">
       <div class="topbar-brand">
