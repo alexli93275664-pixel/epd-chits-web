@@ -261,6 +261,32 @@
           </div>
         </div>
 
+        <!-- Raw EPD Archive Download Card -->
+        <div class="card">
+          <div class="card-header">
+            <h2>📦 EPD 原始檔案歷史封存庫（下載最新及舊版原始 .xls）</h2>
+            <span id="rawArchiveCountBadge" class="badge badge-slate">0 files</span>
+          </div>
+          <p class="card-desc">
+            每次 GitHub Actions 從 EPD 官網自動抓取最新 Excel 時，都會永久封存一份原始檔案（不會隨 EPD 官網下架舊檔而消失），你隨時可以在此下載最新或歷史原始檔。
+          </p>
+          <div class="table-wrap">
+            <table class="data-table">
+              <thead>
+                <tr>
+                  <th>檔案名稱 Filename</th>
+                  <th class="num">檔案大小 Size</th>
+                  <th>封存時間 Archived At</th>
+                  <th>下載</th>
+                </tr>
+              </thead>
+              <tbody id="rawArchiveTableBody">
+                <tr><td colspan="4" class="empty-hint">載入封存清單中...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
         <!-- Activity Log -->
         <div class="card">
           <div class="card-header">

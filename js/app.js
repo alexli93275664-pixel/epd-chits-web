@@ -42,7 +42,49 @@ class EPDChitsApp {
     this.loadClientIdInput();
     this.renderAll();
     this.initEpdIndexMeta();
+    this.loadRawArchiveList();
     this.log("系統已啟動。支援一鍵同步全港 EPD 資料庫、直接輸入任何帳戶查詢，以及 Google Drive 雲端同步。");
+  }
+
+  async loadRawArchiveList() {
+    const tbody = document.getElementById("rawArchiveTableBody");
+    const badge = document.getElementById("rawArchiveCountBadge");
+    if (!tbody) return;
+    try {
+      const res = await fetch(`data/epd/raw_archive.json?t=${Date.now()}`);
+      if (!res.ok) {
+        tbody.innerHTML =
+          '<tr><td colspan="4" class="empty-hint">尚未有封存檔案。請於 GitHub Actions 執行一次「Auto-Update EPD Public Records」後即會自動列出所有可下載的 EPD 原始檔。</td></tr>';
+        return;
+      }
+      const data = await res.json();
+      const files = Array.isArray(data?.files) ? data.files : [];
+      if (badge) badge.textContent = `${files.length} files`;
+      if (!files.length) {
+        tbody.innerHTML =
+          '<tr><td colspan="4" class="empty-hint">目前封存庫內沒有檔案。</td></tr>';
+        return;
+      }
+      tbody.innerHTML = files
+        .map((f) => {
+          const mb = (Number(f.size || 0) / (1024 * 1024)).toFixed(2);
+          const dt = f.updated_at ? new Date(f.updated_at).toLocaleString() : "—";
+          return `
+            <tr>
+              <td class="mono"><strong>${this.escapeHtml(f.name)}</strong></td>
+              <td class="num">${mb} MB</td>
+              <td class="mono">${this.escapeHtml(dt)}</td>
+              <td>
+                <a href="${this.escapeHtml(f.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-primary btn-sm">⬇ 下載原始檔</a>
+              </td>
+            </tr>
+          `;
+        })
+        .join("");
+    } catch (_) {
+      tbody.innerHTML =
+        '<tr><td colspan="4" class="empty-hint">無法讀取封存清單（請確認已完成 GitHub Actions 抓取）。</td></tr>';
+    }
   }
 
   async initEpdIndexMeta() {
