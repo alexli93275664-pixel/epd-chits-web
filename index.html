@@ -377,9 +377,15 @@
               <option value="TKO137SF">TKO137SF</option>
               <option value="TM38SF">TM38SF</option>
             </select>
-            <input type="date" id="filterDateFrom" class="input-control input-date" title="開始日期 Date From" />
+            <label class="date-field">
+              <span class="date-field-label" data-i18n="dateFromLabel">📅 開始日期</span>
+              <input type="date" id="filterDateFrom" class="input-control input-date" title="開始日期 Date From" />
+            </label>
             <span class="date-sep">~</span>
-            <input type="date" id="filterDateTo" class="input-control input-date" title="結束日期 Date To" />
+            <label class="date-field">
+              <span class="date-field-label" data-i18n="dateToLabel">📅 結束日期</span>
+              <input type="date" id="filterDateTo" class="input-control input-date" title="結束日期 Date To" />
+            </label>
             <button type="button" id="btnDateSameDay" class="btn btn-ghost btn-sm" title="只查開始日期當天">單日</button>
             <button type="button" id="btnClearFilters" class="btn btn-ghost btn-sm" data-i18n="btnClearFilters">重設篩選</button>
             <label class="checkbox-inline">
