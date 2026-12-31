@@ -1,16 +1,17 @@
 {
-  "updated_at": "2026-12-30T00:41:10Z",
+  "updated_at": "2026-12-31T00:39:13Z",
   "source_files": [
-    "CWDCS20261108-20261223.xls"
+    "CWDCS20261108-20261223.xls",
+    "CWDCS20261114-20261228.xls"
   ],
-  "total_records": 175458,
-  "total_accounts": 2668,
+  "total_records": 185612,
+  "total_accounts": 2706,
   "shard_prefix_len": 5,
-  "shard_count": 499,
+  "shard_count": 503,
   "chit_prefix_len": 4,
-  "chit_shard_count": 669,
+  "chit_shard_count": 678,
   "date_min": "2026-11-08",
-  "date_max": "2026-12-23",
+  "date_max": "2026-12-28",
   "fields": [
     "facility",
     "date",
