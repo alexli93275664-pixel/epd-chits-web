@@ -129,6 +129,12 @@ body {
   flex-shrink: 1;
 }
 
+.topbar-brand > div {
+  min-width: 0;
+  overflow: hidden;
+  flex: 1;
+}
+
 .brand-icon {
   width: 44px;
   height: 44px;
@@ -182,6 +188,8 @@ body {
   }
   .topbar-controls {
     flex-wrap: wrap;
+    flex-shrink: 1;
+    max-width: 100%;
   }
 }
 
@@ -916,3 +924,217 @@ body {
 
 .toast-success { background: #065f46; }
 .toast-error { background: #991b1b; }
+
+/* ===================== Mobile / iPhone Responsive UI (<= 768px) ===================== */
+@media (max-width: 768px) {
+  html,
+  body {
+    overflow-x: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  .app-shell {
+    padding: 10px 12px calc(32px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .topbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .topbar-brand {
+    width: 100%;
+  }
+
+  .brand-icon {
+    width: 38px;
+    height: 38px;
+    font-size: 13px;
+  }
+
+  .topbar-brand h1 {
+    font-size: 15.5px;
+  }
+
+  .subtitle {
+    font-size: 11px;
+  }
+
+  .topbar-controls {
+    width: 100%;
+    flex-wrap: wrap;
+    gap: 7px;
+  }
+
+  .account-switcher-group {
+    width: 100%;
+    display: flex;
+    gap: 6px;
+  }
+
+  #globalAccountSelect {
+    flex: 1;
+    width: auto;
+    max-width: none;
+    min-width: 0;
+    font-size: 14px;
+  }
+
+  .status-pill {
+    font-size: 11.5px;
+    padding: 5px 10px;
+    max-width: 100%;
+  }
+
+  /* 2x2 clean native-style tab grid */
+  .tabs-bar {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+    margin-bottom: 12px;
+  }
+
+  .tab-btn {
+    width: 100%;
+    padding: 10px 8px;
+    font-size: 13px;
+    text-align: center;
+  }
+
+  .kpi-grid {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .kpi-card {
+    padding: 14px;
+  }
+
+  .kpi-value {
+    font-size: 23px;
+  }
+
+  .action-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .action-bar-left {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .action-bar-left .badge {
+    white-space: normal;
+    line-height: 1.4;
+    border-radius: 8px;
+    padding: 5px 9px;
+  }
+
+  .action-bar-right {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 7px;
+    width: 100%;
+  }
+
+  .action-bar-right .btn {
+    width: 100%;
+    padding: 10px 12px;
+  }
+
+  .card {
+    padding: 13px 12px;
+    margin-bottom: 12px;
+  }
+
+  .card-header {
+    gap: 8px;
+  }
+
+  .card-header h2 {
+    font-size: 15px;
+  }
+
+  .two-col-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .filter-bar {
+    gap: 7px;
+  }
+
+  .input-account,
+  .filter-bar input[type="search"],
+  .filter-bar select,
+  .filter-bar .input-date {
+    width: 100%;
+    min-width: 0;
+    flex: 1 1 100%;
+    font-size: 14px;
+  }
+
+  .filter-bar #btnLookupEpdAccount {
+    width: 100%;
+    padding: 9px 12px;
+  }
+
+  .date-sep {
+    display: none;
+  }
+
+  .table-wrap {
+    -webkit-overflow-scrolling: touch;
+  }
+
+  .data-table th,
+  .data-table td {
+    padding: 7px 8px;
+    font-size: 12px;
+  }
+
+  .inline-form {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .inline-form .btn,
+  .inline-form .flex-1 {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .account-row-header {
+    display: none;
+  }
+
+  .account-row {
+    grid-template-columns: 1fr 1fr;
+    gap: 7px;
+  }
+
+  .account-row .acc-id,
+  .account-row .acc-name,
+  .account-row .btn-del-acc {
+    grid-column: 1 / -1;
+  }
+
+  .maintenance-actions .btn {
+    flex: 1 1 calc(50% - 6px);
+  }
+
+  .toast-container {
+    left: 12px;
+    right: 12px;
+    bottom: 14px;
+  }
+
+  .toast {
+    max-width: 100%;
+  }
+}
